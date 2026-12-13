@@ -33,6 +33,7 @@ def main(argv=None):
         p.add_argument('--k', type=int, default=0, help='sample index (one fresh conversation per sample)')
         p.add_argument('--out', default='', help='publish: output JSON file')
         p.add_argument('--judge-note', default='', help='publish: judge validation status shown with the results')
+        p.add_argument('--judge-note-fr', default='', help='publish: French translation of --judge-note')
         p.add_argument('--repo-url', default=None)
         p.add_argument('--date', default=None)
         p.add_argument('--setup', default='clean', choices=apps.SETUPS,
@@ -103,7 +104,7 @@ def main(argv=None):
         return 0
     if a.cmd == 'publish':
         data = publish.build(run_dir, model_ids, tuple(langs), judge_note=a.judge_note, repo_url=a.repo_url,
-                             date=a.date)
+                             date=a.date, judge_note_fr=a.judge_note_fr)
         publish.write(data, a.out)
         print(f"{a.out}: {len(data['models'])} ranked, {len(data['excluded'])} excluded, "
               f"{len(data['questions'])} public questions")

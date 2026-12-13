@@ -5,6 +5,8 @@ All notable changes to this project are documented here ([Keep a Changelog](http
 ## [Unreleased]
 
 ### Added
+- `publish --judge-note-fr`: the export can carry `judge.validation_fr`, the French text of the judge validation
+  note, so French pages no longer translate it themselves.
 - `pyproject.toml` (`requires-python >= 3.13`, no runtime dependency) with ruff and mypy settings; `test.ps1` runs
   `ruff check` and `mypy` from `requirements-dev.txt` (hash-pinned, installed in a virtual environment outside the
   repository). CI tests Python 3.13 and 3.14; Dependabot watches the dev tools (7-day cooldown).

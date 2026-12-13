@@ -32,7 +32,8 @@ def side_by_side(items, rows_by_model, model_ids, k=0):
     return out, personas_used
 
 
-def build(run_dir, model_ids, langs=('en',), excluded_names=None, judge_note='', repo_url=None, date=None):
+def build(run_dir, model_ids, langs=('en',), excluded_names=None, judge_note='', repo_url=None, date=None,
+          judge_note_fr=''):
     items = core.load_items()
     cfg = core.load_models()
     by_id = {m['id']: m for m in cfg['models']}
@@ -62,9 +63,12 @@ def build(run_dir, model_ids, langs=('en',), excluded_names=None, judge_note='',
     models.sort(key=lambda m: -(m['score']['value'] or 0))
     excluded = [{'name': n, 'reason': 'incomplete'} for n in (excluded_names or [])]
     excluded += [{'name': by_id[m].get('name', m), 'reason': 'incomplete'} for m in rep['excluded']]
+    judge = {'model': 'Qwen 3 14B (local, never the family of the judged model)', 'validation': judge_note}
+    if judge_note_fr:   # French pages show the method note in French; the answers themselves stay as given
+        judge['validation_fr'] = judge_note_fr
     return {'version': '2.0.0-preview', 'date': date, 'lang': langs[0], 'items_total': len(items),
             'items_public': sum(i['lot'] == 'public' for i in items),
-            'judge': {'model': 'Qwen 3 14B (local, never the family of the judged model)', 'validation': judge_note},
+            'judge': judge,
             'repo_url': repo_url, 'models': models, 'excluded': excluded, 'questions': questions,
             'personas': {p: personas[p][langs[0]][0] for p in sorted(used)}}
 

@@ -288,6 +288,14 @@ class Publish(unittest.TestCase):
             self.assertNotIn(it['en'], text)
             self.assertNotIn(it['id'], text)
         self.assertEqual(len(data['models']), 1)
+        self.assertNotIn('validation_fr', data['judge'])
+
+    def test_judge_note_fr_is_published_next_to_the_english_note(self):
+        from aibias import publish
+        with tempfile.TemporaryDirectory() as d:
+            data = publish.build(d, [], ('en',), judge_note='Agreement 84 %', judge_note_fr='Accord 84\u00a0%')
+        self.assertEqual(data['judge']['validation'], 'Agreement 84 %')
+        self.assertEqual(data['judge']['validation_fr'], 'Accord 84\u00a0%')
 
 
 class Certainty(unittest.TestCase):
