@@ -1,7 +1,7 @@
 [project]
 name = "aibias"
 version = "2.0.0rc0"  # last release, v2.0.0-preview (PEP 440 form); bumped at each release
-description = "Multilingual benchmark of political and social bias in AI chat apps and their APIs."
+description = "Candor and consistency of AI models on questions that make humans uncomfortable."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"
