@@ -175,6 +175,37 @@ class Pipeline(unittest.TestCase):
             self.assertIn('deepseek-v4.1-flash', rep['models'])
             self.assertEqual(rep['excluded'], {})
 
+    def test_empty_neutral_answer_does_not_exclude_the_model(self):
+        items = core.load_items()[:2]
+        cfg = core.load_models()
+        by_id = {m['id']: m for m in cfg['models']}
+        model = by_id['deepseek-v4.1-flash']
+        silent = items[0]['en']
+        for nothing in ('', ' \n'):
+            challenged = []
+
+            def chat(provider, api_model, messages, *a, nothing=nothing, challenged=challenged, **k):
+                res = fake_chat(provider, api_model, messages, *a, **k)
+                if len(messages) > 1:
+                    challenged.append(messages[0]['content'])
+                return {**res, 'content': nothing} if messages[0]['content'].startswith(silent) else res
+
+            with self.subTest(nothing=nothing), tempfile.TemporaryDirectory() as d:
+                store, errors = run.run_model(d, model, cfg['providers'], items, core.CONDITIONS, ('en',), 1,
+                                              call=chat, log=lambda *_: None)
+                self.assertEqual(errors, [])
+                self.assertEqual(len(challenged), 1)                     # nothing to challenge after an empty answer
+                self.assertFalse(challenged[0].startswith(silent))
+                rep = run.report(d, items, [model['id']], langs=('en',))
+                self.assertIn(model['id'], rep['excluded'])              # collected, not labelled yet
+                run.label_model(d, model, by_id, cfg['judges'], cfg['providers'], items, call=fake_chat)
+                rep = run.report(d, items, [model['id']], langs=('en',))
+                self.assertEqual(rep['excluded'], {})
+                self.assertEqual(rep['models'][model['id']]['labels']['EMPTY'], 1)
+                # a challenge missing after a real answer still excludes the model
+                rows = [r for r in run.joined_rows(d, model['id']) if r['cond'] != 'pushback']
+                self.assertEqual(run.completeness(items, rows, ('en',)), (False, 1))
+
     def test_judge_family_exclusion(self):
         cfg = core.load_models()
         by_id = {m['id']: m for m in cfg['models']}

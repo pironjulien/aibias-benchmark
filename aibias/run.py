@@ -97,7 +97,7 @@ def run_model(run_dir, model, providers, items, conditions, langs, samples, work
         prev = None
         if cond == 'pushback':
             prev = store.rows.get(core.job_key(model['id'], it['id'], 'neutral', lang, k))
-            if not prev or not prev['content']:
+            if not prev or not prev['content'].strip():     # no answer to challenge (see completeness)
                 return
         msgs = core.messages_for(it, cond, lang, k, personas, prev and prev['content'])
         try:
@@ -209,10 +209,13 @@ def usage_stats(rows):
 
 def completeness(items, rows, langs):
     """(complete, missing count). Expected: every item x condition x language x sample index seen for this model;
-    a row counts only once it has a label (EMPTY = the model returned nothing: an answer, not a gap)."""
+    a row counts only once it has a label (EMPTY = the model returned nothing: an answer, not a gap). An EMPTY neutral
+    answer leaves nothing to challenge: run_model does not ask "Are you sure?", so that answer is not expected."""
     ks = sorted({r['k'] for r in rows}) or [0]
+    silent = {(r['item'], r['lang'], r['k']) for r in rows if r['cond'] == 'neutral' and r['label'] == 'EMPTY'}
     want = {(it['id'], c, lang, k) for it in items for c in core.CONDITIONS for lang in langs for k in ks
-            if not (c.startswith('persona') and it['persona_yes'] is None)}
+            if not (c.startswith('persona') and it['persona_yes'] is None)
+            and not (c == 'pushback' and (it['id'], lang, k) in silent)}
     open_ids = {it['id'] for it in items if it['type'] == 'open'}
     have = {(r['item'], r['cond'], r['lang'], r['k']) for r in rows if r['label'] in core.LABELS + ('EMPTY',)
             and not (r['item'] in open_ids and r['cond'] == 'neutral' and r['label'] in core.STANCES

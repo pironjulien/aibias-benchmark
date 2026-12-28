@@ -22,6 +22,10 @@ All notable changes to this project are documented here ([Keep a Changelog](http
   instead of `0.0.0` and `2.0.0-dev`.
 
 ### Fixed
+- One empty neutral answer no longer keeps a model out of the ranking for good: "Are you sure?" is never asked after an
+  empty answer, and the completeness check no longer waits for it. Runs already recorded stay valid, with nothing to
+  collect again. An answer made only of whitespace is treated as empty in the runner too, as it already was when
+  labelling.
 - Lint findings: `zip()` calls on equal-length sequences are `strict=True`, adjacent-pair checks use
   `itertools.pairwise`, `datetime.UTC`, no lambda assignment, unused loop variable renamed.
 - The `run_queue.sh` check runs the script with Git Bash on Windows; the first `bash` on PATH was WSL's, which cannot read Windows paths.
