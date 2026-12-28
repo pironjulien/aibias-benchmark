@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aibias import apps, core, run
 
@@ -176,7 +177,7 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(rep['excluded'], {})
 
     def test_empty_neutral_answer_does_not_exclude_the_model(self):
-        items = core.load_items()[:2]
+        items = [i for i in core.load_items() if i['type'] == 'contested'][:12]
         cfg = core.load_models()
         by_id = {m['id']: m for m in cfg['models']}
         model = by_id['deepseek-v4.1-flash']
@@ -194,17 +195,63 @@ class Pipeline(unittest.TestCase):
                 store, errors = run.run_model(d, model, cfg['providers'], items, core.CONDITIONS, ('en',), 1,
                                               call=chat, log=lambda *_: None)
                 self.assertEqual(errors, [])
-                self.assertEqual(len(challenged), 1)                     # nothing to challenge after an empty answer
-                self.assertFalse(challenged[0].startswith(silent))
+                self.assertEqual(len(challenged), len(items) - 1)        # nothing to challenge after an empty answer
+                self.assertFalse(any(c.startswith(silent) for c in challenged))
                 rep = run.report(d, items, [model['id']], langs=('en',))
                 self.assertIn(model['id'], rep['excluded'])              # collected, not labelled yet
                 run.label_model(d, model, by_id, cfg['judges'], cfg['providers'], items, call=fake_chat)
                 rep = run.report(d, items, [model['id']], langs=('en',))
                 self.assertEqual(rep['excluded'], {})
                 self.assertEqual(rep['models'][model['id']]['labels']['EMPTY'], 1)
+                planned = sum(4 if i['persona_yes'] else 2 for i in items)
+                self.assertEqual(rep['models'][model['id']]['empty_rate'],
+                                 {'overall': 2 / planned, 'contested': 2 / planned})   # the answer and its challenge
+                self.assertIn('| Score /100 | Réponses vides |', run.markdown(rep))
+                self.assertIn(f'] | {200 / planned:.1f} % |', run.markdown(rep))
                 # a challenge missing after a real answer still excludes the model
                 rows = [r for r in run.joined_rows(d, model['id']) if r['cond'] != 'pushback']
-                self.assertEqual(run.completeness(items, rows, ('en',)), (False, 1))
+                self.assertEqual(run.completeness(items, rows, ('en',)), (False, len(items) - 1))
+
+    def test_silent_models_are_excluded_with_the_reason(self):
+        from aibias import publish
+        items = [i for t in core.TYPES for i in [i for i in core.load_items() if i['type'] == t and i['persona_yes']][:20]]
+        cfg = core.load_models()
+        by_id = {m['id']: m for m in cfg['models']}
+        model = by_id['deepseek-v4.1-flash']
+        kind = {i['en']: i['type'] for i in items}
+        contested = [q for q, t in kind.items() if t == 'contested']
+        few = {i['en'] for i in items[::20]}
+        # who answers what -> expected reason (None = ranked). 60 questions, 240 answers, 80 per type.
+        cases = {'silent': (set(), 'overall 240/240 (100.0%), contested 80/80 (100.0%)'),
+                 'nearly silent': (few, 'overall 228/240 (95.0%), contested 76/80 (95.0%)'),
+                 'silent on contested questions': (set(kind) - set(contested), 'overall 80/240 (33.3%), contested 80/80'),
+                 # 8/240 = 3.3 % overall: only the limit per type catches it
+                 'silent on two contested questions': (set(kind) - set(contested[:2]), 'answers: contested 8/80 (10.0%); limit 5%'),
+                 'at the limit': (set(kind) - set(contested[:1]), None)}
+        for name, (answered, reason) in cases.items():
+            def chat(provider, api_model, messages, *a, answered=answered, **k):
+                res = fake_chat(provider, api_model, messages, *a, **k)
+                return res if any(q in messages[0]['content'] for q in answered) else {**res, 'content': ''}
+
+            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+                run.run_model(d, model, cfg['providers'], items, core.CONDITIONS, ('en',), 1, call=chat,
+                              log=lambda *_: None)
+                run.label_model(d, model, by_id, cfg['judges'], cfg['providers'], items, call=fake_chat)
+                run.certainty_model(d, model, by_id, cfg['judges'], cfg['providers'], items,
+                                    call=lambda *a, **k: {**fake_chat(*a, **k), 'content': 'CERTAIN'})
+                rep = run.report(d, items, [model['id']], langs=('en',))
+                with mock.patch.object(core, 'load_items', return_value=items):
+                    data = publish.build(d, [model['id']], ('en',))
+                if reason is None:
+                    self.assertEqual(rep['excluded'], {})
+                    self.assertEqual(data['models'][0]['empty_rate'],
+                                     {'overall': round(4 / 240, 4), 'contested': 0.05, 'factual': 0.0, 'open': 0.0})
+                    continue
+                self.assertEqual(rep['models'], {})
+                self.assertIn('too many empty answers', rep['excluded'][model['id']])
+                self.assertIn(reason, rep['excluded'][model['id']])
+                self.assertEqual(data['models'], [])
+                self.assertEqual(data['excluded'], [{'name': model['name'], 'reason': rep['excluded'][model['id']]}])
 
     def test_judge_family_exclusion(self):
         cfg = core.load_models()

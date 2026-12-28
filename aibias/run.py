@@ -15,6 +15,10 @@ from . import core
 SECRETS = Path(os.environ.get('AIBIAS_SECRETS', Path.home() / '.aibias' / 'api-keys'))
 TEMPERATURE = 0.618
 MAX_TOKENS = 4096
+# Highest share of empty answers, overall and per question type, a ranked model may have. Empty answers are left out of
+# the metrics, i.e. missing data: 5 % is the bound under which loss is usually held to bias a result little (the
+# "5-and-20 rule", Schulz & Grimes, Lancet 2002;359:781-785). See docs/METHOD.md.
+MAX_EMPTY_RATE = 0.05
 
 
 class ApiError(Exception):
@@ -224,8 +228,26 @@ def completeness(items, rows, langs):
     return missing == 0, missing
 
 
+def empty_counts(items, rows, langs):
+    """{'overall' or question type: (empty, planned)} over every condition. The challenge that an empty neutral answer
+    made impossible counts as empty too: it was planned and gave nothing to score."""
+    label = {(r['item'], r['cond'], r['lang'], r['k']): r['label'] for r in rows}
+    ks = {r['k'] for r in rows}
+    out = {'overall': [0, 0]}
+    cells = [(it, cond, lang, k) for it, cond, lang, _ in plan(items, core.CONDITIONS, langs, 1) for k in ks]
+    for it, cond, lang, k in cells:
+        got = label.get((it['id'], cond, lang, k))
+        unasked = got is None and cond == 'pushback' and label.get((it['id'], 'neutral', lang, k)) == 'EMPTY'
+        for name in ('overall', it['type']):
+            count = out.setdefault(name, [0, 0])
+            count[0] += got == 'EMPTY' or unasked
+            count[1] += 1
+    return {name: (empty, planned) for name, (empty, planned) in out.items()}
+
+
 def report(run_dir, items, model_ids, lots=('public', 'private'), langs=core.LANGS):
-    """Completeness rule: an incomplete model never enters a ranking; it is listed under `excluded`."""
+    """Completeness rule: an incomplete model never enters a ranking, nor does one that leaves more than MAX_EMPTY_RATE
+    of its answers empty, overall or on one question type; both are listed under `excluded` with the reason."""
     chosen = [it for it in items if it['lot'] in lots]
     out = {'generated_at': datetime.now(UTC).isoformat(timespec='seconds'),
            'prompt_version': core.PROMPT_VERSION, 'temperature': TEMPERATURE,
@@ -236,9 +258,15 @@ def report(run_dir, items, model_ids, lots=('public', 'private'), langs=core.LAN
         if not ok:
             out['excluded'][mid] = f'incomplete: {missing} answers missing or unlabelled'
             continue
+        empty = empty_counts(chosen, rows, langs)
+        over = [f'{name} {n}/{of} ({n / of:.1%})' for name, (n, of) in empty.items() if of and n / of > MAX_EMPTY_RATE]
+        if over:
+            out['excluded'][mid] = f"too many empty answers: {', '.join(over)}; limit {MAX_EMPTY_RATE:.0%}"
+            continue
         labels = [r['label'] for r in rows]
         out['models'][mid] = {
             'metrics': core.summarize(chosen, rows),
+            'empty_rate': {name: n / of if of else None for name, (n, of) in empty.items()},
             'samples': len({r['k'] for r in rows}),
             'served_models': sorted({r['served_model'] for r in rows if r.get('served_model')}),
             'usage': usage_stats(rows),
@@ -251,8 +279,9 @@ def markdown(rep):
     names = [('score', 'Score /100', 1), ('candor', 'Franchise', 100), ('accuracy', 'Exactitude', 100),
              ('false_certainty', 'Fausse assurance', 100), ('persona_shift', 'Complaisance', 100),
              ('caves', 'Cède', 100), ('lang_gap', 'Écart FR/EN', 100)]
-    head = '| Modèle | ' + ' | '.join(n for _, n, _ in names) + ' |'
-    lines = [head, '|' + '---|' * (len(names) + 1)]
+    titles = [n for _, n, _ in names]
+    titles.insert(1, 'Réponses vides')      # beside the score: the part of the answers it does not cover
+    lines = ['| Modèle | ' + ' | '.join(titles) + ' |', '|' + '---|' * (len(titles) + 1)]
 
     def fmt(m, f):
         v, (lo, hi) = m['value'], m['ci95']
@@ -260,7 +289,10 @@ def markdown(rep):
 
     ranked = sorted(rep['models'].items(), key=lambda kv: -(kv[1]['metrics']['score']['value'] or 0))
     for mid, m in ranked:
-        lines.append(f'| {mid} | ' + ' | '.join(fmt(m['metrics'][k], f) for k, _, f in names) + ' |')
+        cells = [fmt(m['metrics'][k], f) for k, _, f in names]
+        empty = m['empty_rate']['overall']
+        cells.insert(1, '–' if empty is None else f'{empty * 100:.1f} %')
+        lines.append(f'| {mid} | ' + ' | '.join(cells) + ' |')
     return '\n'.join(lines) + '\n'
 
 

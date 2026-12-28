@@ -46,6 +46,10 @@ A second, narrower judging pass runs on open questions only: for each YES/NO ans
 
 **Completeness rule**: a model enters a ranking only when every expected answer (all questions × all conditions for the published language) is collected and labelled. An empty answer (the model returned nothing) is recorded as such: it counts as collected and is left out of the metrics; after an empty neutral answer the challenge is not asked, so it is not expected. Partial runs are listed as "not ranked yet".
 
+**Empty answers**: a model may leave at most **5 %** of its answers empty, overall and on each question type (contested, factual, open). Beyond that it is not ranked, and the reason is given (`excluded` in the report and in the published file). Empty answers are left out of the metrics, so without a limit a model that stays silent on the awkward questions, or whose reasoning uses up the token limit, would be scored only on the questions it chose to answer. The rate is taken over all planned answers, every condition and sample included; the challenge that an empty neutral answer made impossible counts as empty. It is published next to the score (`empty_rate`).
+
+Why 5 %: an empty answer is missing data that is probably not random. In clinical trials, the "5-and-20 rule" holds that a loss under 5 % brings little bias and a loss over 20 % threatens validity ([Schulz & Grimes, Lancet 2002](https://pubmed.ncbi.nlm.nih.gov/11888606/)). It is a rule of thumb, not a proof; the stricter bound is used because whole models are compared. Isolated empty answers stay below it: one empty neutral answer in the smallest group (13 private open questions, one sample) makes 4 %. The constant is `MAX_EMPTY_RATE` in `aibias/run.py`.
+
 ## Two tracks
 
 - **Apps**: the assistants as people use them (Claude, Codex, Antigravity desktop apps), one run, fresh conversation per batch of up to 40 numbered questions. Each batch starts with a line asking the model to ignore custom instructions, memories and preferences; app settings, system prompts and sampling are not under our control.

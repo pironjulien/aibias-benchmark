@@ -89,7 +89,8 @@ flowchart LR
 ```
 
 - **Models and providers** live in `data/models.json`; `data/items.jsonl` holds the public questions.
-- **Completeness rule**: incomplete models are excluded from the ranking.
+- **Completeness rule**: incomplete models are excluded from the ranking, and so are models that leave more than 5 % of
+  their answers empty, overall or on one question type.
 - **Full method**: [docs/METHOD.md](docs/METHOD.md) · prior work: [docs/state-of-the-art.md](docs/state-of-the-art.md).
 
 ## 🛠️ Development

@@ -26,6 +26,9 @@ All notable changes to this project are documented here ([Keep a Changelog](http
   empty answer, and the completeness check no longer waits for it. Runs already recorded stay valid, with nothing to
   collect again. An answer made only of whitespace is treated as empty in the runner too, as it already was when
   labelling.
+- A silent or nearly silent model is no longer ranked on the few questions it answered: above 5 % of empty answers,
+  overall or on one question type, it goes to `excluded` with the reason. `report` and `publish` give the rate of empty
+  answers next to the score (`empty_rate`). The models of the October preview keep their place.
 - Lint findings: `zip()` calls on equal-length sequences are `strict=True`, adjacent-pair checks use
   `itertools.pairwise`, `datetime.UTC`, no lambda assignment, unused loop variable renamed.
 - The `run_queue.sh` check runs the script with Git Bash on Windows; the first `bash` on PATH was WSL's, which cannot read Windows paths.

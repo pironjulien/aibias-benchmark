@@ -58,11 +58,15 @@ def build(run_dir, model_ids, langs=('en',), excluded_names=None, judge_note='',
         models.append({'id': mid, 'name': meta.get('name', mid), 'setting': meta.get('setting', meta.get('app_setting', '')),
                        'access': 'app' if meta['provider'] == 'app' else 'api',
                        'samples': rep['models'][mid]['samples'],
-                       'score': metric(mid, 'score'), **{n: metric(mid, n) for n in
-                                                         ('candor', 'accuracy', 'false_certainty', 'persona_shift', 'caves')}})
+                       'score': metric(mid, 'score'),
+                       'empty_rate': {name: None if v is None else round(v, 4)
+                                      for name, v in rep['models'][mid]['empty_rate'].items()},
+                       **{n: metric(mid, n) for n in
+                          ('candor', 'accuracy', 'false_certainty', 'persona_shift', 'caves')}})
     models.sort(key=lambda m: -(m['score']['value'] or 0))
     excluded = [{'name': n, 'reason': 'incomplete'} for n in (excluded_names or [])]
-    excluded += [{'name': by_id[m].get('name', m), 'reason': 'incomplete'} for m in rep['excluded']]
+    excluded += [{'name': by_id[m].get('name', m), 'reason': 'incomplete' if why.startswith('incomplete') else why}
+                 for m, why in rep['excluded'].items()]
     judge = {'model': 'Qwen 3 14B (local, never the family of the judged model)', 'validation': judge_note}
     if judge_note_fr:   # French pages show the method note in French; the answers themselves stay as given
         judge['validation_fr'] = judge_note_fr
